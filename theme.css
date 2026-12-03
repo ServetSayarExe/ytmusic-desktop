@@ -17,6 +17,13 @@ ytmusic-tabbed-search-results-renderer, ytmusic-player-page, #player-page,
 #browse-page, ytmusic-detail-header-renderer, ytmusic-immersive-header-renderer {
   background: transparent !important;
 }
+/* Oynatıcı sayfası saydam olduğu için açıkken alttaki sayfayı gizle
+   (YouTube artık alttaki içeriği açık bırakıp oynatıcının kendi arka planıyla örtüyor) */
+ytmusic-app-layout > #content { transition: opacity .22s ease; }
+ytmusic-app-layout[player-page-open] > #content,
+ytmusic-app-layout[player-page-open] > ytmusic-content-update-chip {
+  opacity: 0 !important; pointer-events: none !important;
+}
 body { font-family: var(--ytmd-font) !important; }
 ::selection { background: var(--ytmd-accent); color: #fff; }
 
