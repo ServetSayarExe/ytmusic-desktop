@@ -44,6 +44,7 @@
     lyrics: () => svgIcon('0 0 24 24', ['M4 6h16', 'M4 12h11', 'M4 18h7'], { size: 16, width: 2 }),
     share: () => svgIcon('0 0 24 24', ['M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1', 'M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1'], { size: 16, width: 2 }),
     full: () => svgIcon('0 0 24 24', ['M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'], { size: 16, width: 2 }),
+    mic: () => svgIcon('0 0 24 24', ['M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z', 'M5 11a7 7 0 0 0 14 0', 'M12 18v3', 'M8 21h8'], { size: 16, width: 1.9 }),
     mini: () => svgIcon('0 0 24 24', ['M3 5h18v14H3z', 'M12 12h7v5h-7z'], { size: 16, width: 1.8 }),
     gear: () => svgIcon('0 0 24 24', ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'], { size: 16, width: 1.7 }),
     close: (s = 12) => svgIcon('0 0 10 10', ['M1 1l8 8', 'M9 1L1 9'], { size: s, width: 1.4 }),
@@ -161,8 +162,9 @@
       lastArt = np.artwork;
       amb.style.backgroundImage = 'url("' + np.artwork.replace(/=w\d+-h\d+/, '=w180-h180').replace(/"/g, '') + '")';
     }
-    if (lyricsOpen || fullOpen) loadLyricsFor(np);
+    if (lyricsOpen || fullOpen || karaOpen) loadLyricsFor(np);
     if (fullOpen) renderFullInfo(np);
+    if (karaOpen) renderKaraInfo(np);
   }
   setInterval(() => { if (!idle()) tickNowPlaying(); }, 1000);
   setInterval(() => { if (idle()) tickNowPlaying(); }, 5000);
@@ -187,6 +189,7 @@
     el('div', { class: 'ytmd-ly-head' }, [
       el('div', {}, [el('div', { class: 'ytmd-ly-label', text: 'Şarkı sözleri' }), panelTitle]),
       el('div', { class: 'ytmd-ly-tools' }, [
+        el('button', { class: 'ytmd-ly-trbtn', title: 'Karaoke ekranı', onclick: () => setKaraoke(true) }, [ICON.mic(), el('span', { text: 'Karaoke' })]),
         el('button', { class: 'ytmd-ly-trbtn', title: 'Türkçe çeviriyi göster / gizle', onclick: () => setTranslate(!lyTr) }, [ICON.translate(), el('span', { text: 'Çeviri' })]),
         el('button', { class: 'ytmd-ly-close', title: 'Kapat', onclick: () => setLyrics(false) }, [ICON.close()])
       ])
@@ -229,6 +232,12 @@
     let res = null;
     try { res = api.lyrics ? await api.lyrics({ title: np.title, artist: np.artist, album: np.album, duration: np.duration }) : null; } catch (e) {}
     if (key !== lyricsKey) return;
+    // lrclib'de zamanlı söz yoksa YouTube Music'in kendi sözlerine bak (Türkçe şarkılarda çoğu zaman orada var)
+    if (!res || !res.synced) {
+      const yt = await ytLyrics(np.videoId);
+      if (key !== lyricsKey) return;
+      if (yt && (!res || !res.plain)) res = yt;
+    }
     if (res && res.synced) { lines = parseLRC(res.synced).filter((l) => l.text); synced = lines.length > 0; }
     else if (res && res.plain) { lines = res.plain.split(/\r?\n/).map((text) => ({ t: -1, text })); synced = false; }
     else { message('Bu şarkı için söz bulunamadı.'); return; }
@@ -236,6 +245,20 @@
     renderLines();
     bodies.forEach((b) => { b.scrollTop = 0; });
     if (lyTr) translateLyrics();
+  }
+  async function ytLyrics(videoId) {
+    if (!videoId) return null;
+    try {
+      const n = await ytFetch('/next', { videoId, isAudioOnly: true });
+      const tabs = ((findAll(n, 'watchNextTabbedResultsRenderer')[0] || {}).tabs) || [];
+      let id = '';
+      for (const t of tabs) { const b = t.tabRenderer && t.tabRenderer.endpoint && t.tabRenderer.endpoint.browseEndpoint; if (b && String(b.browseId).startsWith('MPLY')) { id = b.browseId; break; } }
+      if (!id) return null;
+      const r = await ytFetch('/browse', { browseId: id });
+      const shelf = findAll(r, 'musicDescriptionShelfRenderer')[0];
+      const text = shelf ? rtxt(shelf.description) : '';
+      return text.trim() ? { synced: null, plain: text } : null;
+    } catch (e) { return null; }
   }
   // ---- Türkçe çeviri ----
   let lyTr = false, trLines = null, trFor = '';
@@ -268,7 +291,7 @@
   }
   if (lyTr) root.classList.add('ytmd-tr-on');
   setInterval(() => {
-    if ((!lyricsOpen && !fullOpen) || !synced || document.hidden) return;
+    if ((!lyricsOpen && !fullOpen && !karaOpen) || !synced || document.hidden) return;
     const v = video(); if (!v) return;
     const t = v.currentTime + 0.3;
     let idx = -1;
@@ -278,11 +301,13 @@
     for (const body of bodies) {
       const kids = body.children;
       if (kids[prev]) kids[prev].classList.remove('active');
+      if (body === kBody) for (let i = 0; i < kids.length; i++) kids[i].classList.toggle('past', i < idx);
       const line = kids[idx];
       if (!line) continue;
       line.classList.add('active');
       if (body.offsetParent && Date.now() - userScrollAt > 3000) {
-        body.scrollTo({ top: line.offsetTop - body.clientHeight / 2 + line.clientHeight / 2, behavior: 'smooth' });
+        const at = body === kBody ? body.clientHeight * 0.3 : body.clientHeight / 2 - line.clientHeight / 2;
+        body.scrollTo({ top: line.offsetTop - at, behavior: 'smooth' });
       }
     }
   }, 200);
@@ -296,6 +321,7 @@
     actBtn('Ses: hız, yumuşak geçiş, çıkış cihazı', ICON.speaker(), '', () => toggleAudioPop(), 'ytmd-audio-btn'),
     actBtn('Şarkı kartı paylaş', ICON.share(), '', () => openCard()),
     actBtn('Tam ekran', ICON.full(), '', () => setFull(true)),
+    actBtn('Karaoke: tam ekran şarkı sözleri', ICON.mic(), '', () => setKaraoke(true)),
     actBtn('Birlikte dinle', ICON.party(), '', () => window.__ytmdParty && window.__ytmdParty(), 'ytmd-party-btn'),
     actBtn('Sıradakiler', ICON.queue(), '', () => setQueue(!queueOpen), 'ytmd-queue-btn'),
     actBtn('Şarkı sözleri', ICON.lyrics(), 'Sözler', () => setLyrics(!lyricsOpen), 'ytmd-lyrics-btn')
@@ -371,6 +397,7 @@
   }, 250);
 
   function setFull(open) {
+    if (open && karaOpen) setKaraoke(false);
     fullOpen = open;
     root.classList.toggle('ytmd-full-open', open);
     try { api.fullscreen && api.fullscreen(open); } catch (e) {}
@@ -378,9 +405,74 @@
   }
   window.__ytmdFull = (open) => setFull(open === undefined ? !fullOpen : !!open);
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && karaOpen) { setKaraoke(false); e.stopPropagation(); return; }
+    if (karaOpen && e.code === 'Space' && !/input|textarea/i.test(e.target.tagName)) { ctl.toggle(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'Escape' && fullOpen) { setFull(false); e.stopPropagation(); }
     if (fullOpen && e.code === 'Space' && !/input|textarea/i.test(e.target.tagName)) { ctl.toggle(); e.preventDefault(); e.stopPropagation(); }
   }, true);
+
+  // ---------------- Karaoke: Spotify tarzı tam ekran şarkı sözleri ----------------
+  let karaOpen = false;
+  const kCover = el('img', { class: 'ytmd-k-cover', alt: '' });
+  const kTitle = el('div', { class: 'ytmd-k-title' });
+  const kArtist = el('div', { class: 'ytmd-k-artist' });
+  const kCur = el('span', { text: '0:00' });
+  const kDur = el('span', { text: '0:00' });
+  const kFill = el('div', { class: 'ytmd-k-fill' });
+  const kBar = el('div', { class: 'ytmd-k-bar', onclick: (e) => {
+    const v = video(); if (!v || !isFinite(v.duration)) return;
+    const r = kBar.getBoundingClientRect();
+    ctl.seek(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * v.duration);
+  } }, [kFill]);
+  const kPlay = el('button', { class: 'ytmd-k-btn big', title: 'Oynat / Duraklat (Boşluk)', onclick: () => ctl.toggle() }, [ICON.play()]);
+  const kBody = el('div', { class: 'ytmd-ly-body ytmd-k-lyrics' });
+  bodies.push(kBody);
+  kBody.addEventListener('wheel', () => { userScrollAt = Date.now(); }, { passive: true });
+  const kara = el('div', { id: 'ytmd-karaoke' }, [
+    el('div', { class: 'ytmd-k-top' }, [
+      el('div', { class: 'ytmd-k-now' }, [kCover, el('div', { class: 'ytmd-k-meta' }, [kTitle, kArtist])]),
+      el('div', { class: 'ytmd-k-tools' }, [
+        el('button', { class: 'ytmd-k-tool ytmd-ly-trbtn', title: 'Türkçe çeviriyi göster / gizle', onclick: () => setTranslate(!lyTr) }, [ICON.translate(), el('span', { text: 'Çeviri' })]),
+        el('button', { class: 'ytmd-k-tool round', title: 'Kapat (Esc)', onclick: () => setKaraoke(false) }, [ICON.close(14)])
+      ])
+    ]),
+    kBody,
+    el('div', { class: 'ytmd-k-bottom' }, [
+      el('div', { class: 'ytmd-k-progress' }, [kCur, kBar, kDur]),
+      el('div', { class: 'ytmd-k-controls' }, [
+        el('button', { class: 'ytmd-k-btn', title: 'Önceki', onclick: () => ctl.prev() }, [ICON.prev()]),
+        kPlay,
+        el('button', { class: 'ytmd-k-btn', title: 'Sonraki', onclick: () => ctl.next() }, [ICON.next()])
+      ])
+    ])
+  ]);
+  root.appendChild(kara);
+  let kLastArt = '', kWasPaused = null;
+  function renderKaraInfo(np) {
+    kTitle.textContent = np.title || ''; kArtist.textContent = np.artist || '';
+    if (np.artwork && np.artwork !== kLastArt) { kLastArt = np.artwork; kCover.src = np.artwork.replace(/=w\d+-h\d+/, '=w240-h240'); }
+  }
+  setInterval(() => {
+    if (!karaOpen) return;
+    const v = video(); if (!v) return;
+    const d = isFinite(v.duration) ? v.duration : 0;
+    kCur.textContent = fmt(v.currentTime); kDur.textContent = fmt(d);
+    kFill.style.width = d ? (v.currentTime / d * 100) + '%' : '0%';
+    if (v.paused !== kWasPaused) { kWasPaused = v.paused; kPlay.replaceChildren(v.paused ? ICON.play() : ICON.pause()); }
+    kara.classList.toggle('unsynced', !synced);
+  }, 250);
+  function setKaraoke(open) {
+    if (open && fullOpen) setFull(false);
+    karaOpen = open;
+    root.classList.toggle('ytmd-kara-open', open);
+    try { api.fullscreen && api.fullscreen(open); } catch (e) {}
+    if (open) {
+      const np = current || readNowPlaying();
+      if (np) { renderKaraInfo(np); lyricsKey = ''; loadLyricsFor(np); }
+      userScrollAt = 0; kWasPaused = null;
+    }
+  }
+  window.__ytmdKaraoke = (open) => setKaraoke(open === undefined ? !karaOpen : !!open);
 
   // ---------------- Ekolayzer + ses eşitleme (Web Audio) ----------------
   const EQ_FREQS = [60, 230, 910, 3600, 14000];

@@ -329,27 +329,36 @@ async function lrclib(q) {
     return res.ok ? await res.json() : null;
   } catch { return null; }
 }
+const foldTR = (x) => String(x || '').replace(/[çÇ]/g, (m) => (m === 'ç' ? 'c' : 'C')).replace(/[ğĞ]/g, (m) => (m === 'ğ' ? 'g' : 'G'))
+  .replace(/[ıİ]/g, (m) => (m === 'ı' ? 'i' : 'I')).replace(/[öÖ]/g, (m) => (m === 'ö' ? 'o' : 'O')).replace(/[şŞ]/g, (m) => (m === 'ş' ? 's' : 'S'))
+  .replace(/[üÜ]/g, (m) => (m === 'ü' ? 'u' : 'U'));
+const normKey = (x) => foldTR(x).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 async function findLyrics({ title, artist, album, duration }) {
   const t = cleanTitle(title), a = firstArtist(artist);
   const key = `${t}|${a}|${Math.round(duration || 0)}`;
-  if (lyricsCache.has(key)) return lyricsCache.get(key);
+  const hit = lyricsCache.get(key);
+  if (hit && (hit.out || Date.now() - hit.at < 10 * 60000)) return hit.out;   // bulunamayanı 10 dk sonra tekrar dene
   const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
   const pick = (r) => (r && (r.syncedLyrics || r.plainLyrics) ? { synced: r.syncedLyrics || null, plain: r.plainLyrics || null } : null);
+  const near = (r) => !duration || !r.duration || Math.abs(r.duration - duration) < 7;
+  const nt = normKey(t), na = normKey(a);
+  const sameTitle = (r) => { const x = normKey(cleanTitle(r.trackName)); return x === nt || x.startsWith(nt) || nt.startsWith(x); };
+  const sameArtist = (r) => { const x = normKey(r.artistName); return !na || x.includes(na) || na.includes(x.split(' ')[0] || '~'); };
+  const best = (list, strict) => {
+    if (!Array.isArray(list) || !list.length) return null;
+    const ok = list.filter((r) => (r.syncedLyrics || r.plainLyrics) && near(r) && (!strict || (sameTitle(r) && sameArtist(r))));
+    return pick(ok.find((r) => r.syncedLyrics) || ok[0]);
+  };
   let out = null;
   if (duration > 0) out = pick(await lrclib('get?' + qs({ track_name: t, artist_name: a, album_name: album, duration: Math.round(duration) })));
-  if (!out) {
-    const list = await lrclib('search?' + qs({ track_name: t, artist_name: a }));
-    if (Array.isArray(list) && list.length) {
-      const near = (r) => !duration || !r.duration || Math.abs(r.duration - duration) < 6;
-      out = pick(list.find((r) => r.syncedLyrics && near(r)) || list.find((r) => near(r)) || list[0]);
-    }
-  }
-  if (!out) {
-    const list = await lrclib('search?' + qs({ q: `${t} ${a}` }));
-    if (Array.isArray(list) && list.length) out = pick(list.find((r) => r.syncedLyrics) || list[0]);
-  }
+  if (!out && duration > 0) out = pick(await lrclib('get?' + qs({ track_name: t, artist_name: a, duration: Math.round(duration) })));
+  if (!out) out = best(await lrclib('search?' + qs({ track_name: t, artist_name: a })), false);
+  if (!out) out = best(await lrclib('search?' + qs({ q: `${t} ${a}` })), true);
+  if (!out) out = best(await lrclib('search?' + qs({ track_name: t })), true);
+  if (!out && foldTR(t + a) !== t + a) out = best(await lrclib('search?' + qs({ q: `${foldTR(t)} ${foldTR(a)}` })), true);
+  if (!out && artist && artist !== a) out = best(await lrclib('search?' + qs({ q: `${t} ${artist}` })), true);
   if (lyricsCache.size > 300) lyricsCache.clear();
-  lyricsCache.set(key, out);
+  lyricsCache.set(key, { out, at: Date.now() });
   return out;
 }
 
