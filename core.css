@@ -89,10 +89,10 @@
   position: fixed; inset: 0; z-index: 2147483646; overflow: hidden;
   background: #050507; color: #fff;
   font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  opacity: 0; pointer-events: none; transform: scale(1.02);
-  transition: opacity .35s ease, transform .4s cubic-bezier(.2, .8, .2, 1);
+  opacity: 0; pointer-events: none; transform: scale(1.02); visibility: hidden;
+  transition: opacity .35s ease, transform .4s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .4s;
 }
-.ytmd-full-open #ytmd-full { opacity: 1; pointer-events: auto; transform: none; }
+.ytmd-full-open #ytmd-full { opacity: 1; pointer-events: auto; transform: none; visibility: visible; transition-delay: 0s; }
 .ytmd-full-open #ytmd-actions, .ytmd-full-open #ytmd-lyrics, .ytmd-full-open #ytmd-controls { visibility: hidden; }
 .ytmd-f-bg {
   position: absolute; inset: -20%; background-size: cover; background-position: center;
@@ -124,7 +124,7 @@
 .ytmd-f-progress { width: min(38vh, 30vw); min-width: 260px; margin-top: 18px; }
 .ytmd-f-bar { height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.2); cursor: pointer; overflow: hidden; }
 .ytmd-f-bar:hover { height: 8px; margin-top: -1px; }
-.ytmd-f-fill { height: 100%; width: 0; background: #fff; border-radius: 6px; transition: width .25s linear; }
+.ytmd-f-fill { height: 100%; width: 100%; background: #fff; border-radius: 6px; transform-origin: left center; transform: scaleX(0); }
 .ytmd-f-times { display: flex; justify-content: space-between; margin-top: 8px; font-size: 13px; color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums; }
 .ytmd-f-controls { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 12px; width: min(38vh, 30vw); min-width: 260px; }
 .ytmd-f-btn {
@@ -397,10 +397,10 @@ ytmusic-responsive-list-item-renderer ytmusic-item-thumbnail-overlay-renderer yt
   display: flex; flex-direction: column;
   background: linear-gradient(180deg, color-mix(in srgb, var(--k-bg) 92%, #fff) 0%, var(--k-bg) 38%, color-mix(in srgb, var(--k-bg) 72%, #000) 100%);
   color: #fff; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  opacity: 0; pointer-events: none; transform: translateY(24px);
-  transition: opacity .35s ease, transform .45s cubic-bezier(.2, .8, .2, 1), background 1.2s ease;
+  opacity: 0; pointer-events: none; transform: translateY(24px); visibility: hidden;
+  transition: opacity .35s ease, transform .45s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .45s;
 }
-.ytmd-kara-open #ytmd-karaoke { opacity: 1; pointer-events: auto; transform: none; }
+.ytmd-kara-open #ytmd-karaoke { opacity: 1; pointer-events: auto; transform: none; visibility: visible; transition-delay: 0s; }
 .ytmd-kara-open #ytmd-actions, .ytmd-kara-open #ytmd-lyrics, .ytmd-kara-open #ytmd-controls { visibility: hidden; }
 .ytmd-k-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 32px 0; flex: none; }
 .ytmd-k-now { display: flex; align-items: center; gap: 14px; min-width: 0; }
@@ -420,7 +420,7 @@ ytmusic-responsive-list-item-renderer ytmusic-item-thumbnail-overlay-renderer yt
 .ytmd-k-lyrics {
   position: relative; flex: 1; min-height: 0; width: 100%; max-width: 1000px; margin: 0 auto; box-sizing: border-box;
   padding: 26vh 48px 46vh !important;
-  mask-image: linear-gradient(transparent, #000 10%, #000 82%, transparent);
+  mask-image: none; -webkit-mask-image: none;
 }
 .ytmd-k-lyrics .ytmd-ly-line {
   font-size: clamp(28px, 3.3vw, 48px); font-weight: 800; line-height: 1.22; letter-spacing: -0.015em;
@@ -428,7 +428,7 @@ ytmusic-responsive-list-item-renderer ytmusic-item-thumbnail-overlay-renderer yt
   transition: color .35s ease, opacity .35s ease, filter .35s ease;
 }
 .ytmd-k-lyrics .ytmd-ly-line.past { color: rgba(255, 255, 255, 0.62); }
-.ytmd-k-lyrics .ytmd-ly-line.active { color: #fff; transform: none; text-shadow: 0 2px 30px rgba(255,255,255,.18); }
+.ytmd-k-lyrics .ytmd-ly-line.active { color: #fff; transform: none; text-shadow: none; }
 .ytmd-k-lyrics .ytmd-ly-line:hover { color: rgba(255, 255, 255, 0.92); }
 .ytmd-k-lyrics .ytmd-ly-line .ytmd-ly-tr { font-size: .5em; font-weight: 600; margin-top: .25em; opacity: .85; }
 .ytmd-k-lyrics .ytmd-ly-line.plain { font-size: clamp(22px, 2.4vw, 34px); color: rgba(255,255,255,.92); cursor: default; margin-bottom: .45em; }
@@ -439,10 +439,17 @@ ytmusic-responsive-list-item-renderer ytmusic-item-thumbnail-overlay-renderer yt
 .ytmd-k-progress { width: min(640px, 80vw); display: flex; align-items: center; gap: 12px; font-size: 12px; color: rgba(255,255,255,.75); font-variant-numeric: tabular-nums; }
 .ytmd-k-bar { flex: 1; height: 5px; border-radius: 5px; background: rgba(0,0,0,.28); cursor: pointer; overflow: hidden; transition: height .15s; }
 .ytmd-k-bar:hover { height: 7px; }
-.ytmd-k-fill { height: 100%; width: 0; background: #fff; border-radius: 5px; transition: width .25s linear; }
+.ytmd-k-fill { height: 100%; width: 100%; background: #fff; border-radius: 5px; transform-origin: left center; transform: scaleX(0); }
 .ytmd-k-controls { display: flex; align-items: center; gap: 22px; }
 .ytmd-k-btn { width: 48px; height: 48px; border-radius: 50%; border: 0; display: grid; place-items: center; background: transparent; color: #fff; cursor: pointer; transition: transform .15s, background .15s; }
 .ytmd-k-btn:hover { background: rgba(0,0,0,.18); }
 .ytmd-k-btn.big { width: 60px; height: 60px; background: #fff; color: #111; }
 .ytmd-k-btn.big:hover { transform: scale(1.06); background: #fff; }
 .ytmd-game #ytmd-karaoke, .ytmd-game .ytmd-k-lyrics .ytmd-ly-line { transition: none; }
+
+/* Karaoke / tam ekran açıkken arkadaki YouTube sayfası (ve klip görüntüsü) hiç çizilmesin; ses devam eder */
+.ytmd-kara-open body, .ytmd-full-open body { visibility: hidden !important; }
+/* Pencere odakta değilken (ör. oyun oynarken ikinci ekranda) sürekli animasyonları durdur */
+.ytmd-unfocused *, .ytmd-unfocused *::before, .ytmd-unfocused *::after { animation-play-state: paused !important; }
+.ytmd-kara-open #ytmd-ambient, .ytmd-kara-open #ytmd-shade, .ytmd-kara-open #ytmd-fade,
+.ytmd-full-open #ytmd-ambient, .ytmd-full-open #ytmd-shade, .ytmd-full-open #ytmd-fade { visibility: hidden !important; }

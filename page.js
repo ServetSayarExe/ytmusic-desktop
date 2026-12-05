@@ -299,6 +299,8 @@
     if (idx === activeIdx) return;
     const prev = activeIdx; activeIdx = idx;
     for (const body of bodies) {
+      // Kapalı ekranlardaki sözlere dokunma (gizli katmanları kaydırmak boşuna ekran kartı yorar)
+      if (body === kBody ? !karaOpen : body === fBody ? !fullOpen : !lyricsOpen) continue;
       const kids = body.children;
       if (kids[prev]) kids[prev].classList.remove('active');
       if (body === kBody) for (let i = 0; i < kids.length; i++) kids[i].classList.toggle('past', i < idx);
@@ -307,7 +309,7 @@
       line.classList.add('active');
       if (body.offsetParent && Date.now() - userScrollAt > 3000) {
         const at = body === kBody ? body.clientHeight * 0.3 : body.clientHeight / 2 - line.clientHeight / 2;
-        body.scrollTo({ top: line.offsetTop - at, behavior: 'smooth' });
+        body.scrollTo({ top: line.offsetTop - at, behavior: unfocused ? 'auto' : 'smooth' });
       }
     }
   }, 200);
@@ -389,10 +391,11 @@
   }
   setInterval(() => {
     if (!fullOpen) return;
+    if (unfocused && (++progTick % 4)) return;   // odak dışında saniyede bir
     const v = video(); if (!v) return;
     const d = isFinite(v.duration) ? v.duration : 0;
     fCur.textContent = fmt(v.currentTime); fDur.textContent = fmt(d);
-    fFill.style.width = d ? (v.currentTime / d * 100) + '%' : '0%';
+    fFill.style.transform = 'scaleX(' + (d ? Math.min(1, v.currentTime / d) : 0) + ')';
     if (v.paused !== fWasPaused) { fWasPaused = v.paused; fPlay.replaceChildren(v.paused ? ICON.play() : ICON.pause()); }
   }, 250);
 
@@ -410,6 +413,13 @@
     if (e.key === 'Escape' && fullOpen) { setFull(false); e.stopPropagation(); }
     if (fullOpen && e.code === 'Space' && !/input|textarea/i.test(e.target.tagName)) { ctl.toggle(); e.preventDefault(); e.stopPropagation(); }
   }, true);
+
+  // Pencere odakta değilse (oyun oynarken ikinci ekranda) ekranı daha seyrek güncelle
+  let unfocused = !document.hasFocus();
+  root.classList.toggle('ytmd-unfocused', unfocused);
+  window.addEventListener('blur', () => { unfocused = true; root.classList.add('ytmd-unfocused'); });
+  window.addEventListener('focus', () => { unfocused = false; root.classList.remove('ytmd-unfocused'); });
+  let progTick = 0;
 
   // ---------------- Karaoke: Spotify tarzı tam ekran şarkı sözleri ----------------
   let karaOpen = false;
@@ -454,10 +464,11 @@
   }
   setInterval(() => {
     if (!karaOpen) return;
+    if (unfocused && (++progTick % 4)) return;   // odak dışında saniyede bir
     const v = video(); if (!v) return;
     const d = isFinite(v.duration) ? v.duration : 0;
     kCur.textContent = fmt(v.currentTime); kDur.textContent = fmt(d);
-    kFill.style.width = d ? (v.currentTime / d * 100) + '%' : '0%';
+    kFill.style.transform = 'scaleX(' + (d ? Math.min(1, v.currentTime / d) : 0) + ')';
     if (v.paused !== kWasPaused) { kWasPaused = v.paused; kPlay.replaceChildren(v.paused ? ICON.play() : ICON.pause()); }
     kara.classList.toggle('unsynced', !synced);
   }, 250);

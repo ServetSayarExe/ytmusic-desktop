@@ -19,10 +19,11 @@ ytmusic-tabbed-search-results-renderer, ytmusic-player-page, #player-page,
 }
 /* Oynatıcı sayfası saydam olduğu için açıkken alttaki sayfayı gizle
    (YouTube artık alttaki içeriği açık bırakıp oynatıcının kendi arka planıyla örtüyor) */
-ytmusic-app-layout > #content { transition: opacity .22s ease; }
+ytmusic-app-layout > #content { transition: opacity .22s ease, visibility 0s; }
 ytmusic-app-layout[player-page-open] > #content,
 ytmusic-app-layout[player-page-open] > ytmusic-content-update-chip {
-  opacity: 0 !important; pointer-events: none !important;
+  opacity: 0 !important; pointer-events: none !important; visibility: hidden !important;
+  transition: opacity .22s ease, visibility 0s linear .22s;
 }
 body { font-family: var(--ytmd-font) !important; }
 ::selection { background: var(--ytmd-accent); color: #fff; }
