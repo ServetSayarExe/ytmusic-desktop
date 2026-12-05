@@ -30,6 +30,13 @@ final class RemoteClient: NSObject, URLSessionDataDelegate {
         api = UserDefaults.standard.url(forKey: RemoteClient.key)
     }
 
+    /// Bilgisayarın sunduğu kumanda sayfası (http://IP:PORT/r/TOKEN)
+    var pageURL: URL? {
+        guard let api, var c = URLComponents(url: api, resolvingAgainstBaseURL: false) else { return nil }
+        c.path = c.path.replacingOccurrences(of: "/api/", with: "/r/")
+        return c.url
+    }
+
     /// Masaüstündeki QR kodun adresinden (http://IP:PORT/r/TOKEN) API adresini çıkarır
     static func apiURL(fromQR text: String) -> URL? {
         guard let u = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),

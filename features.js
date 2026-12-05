@@ -136,7 +136,7 @@ module.exports = function features(ctx) {
       res.end(buf);
     });
   }
-  const REMOTE_CMDS = ['toggle', 'next', 'prev', 'seek', 'vol', 'mute', 'like', 'dislike', 'play', 'shuffle', 'repeat'];
+  const REMOTE_CMDS = ['toggle', 'next', 'prev', 'seek', 'vol', 'mute', 'like', 'dislike', 'play', 'shuffle', 'repeat', 'item', 'qremove', 'qclear'];
   function onRequest(req, res) {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/pair' && req.method === 'POST') { handlePair(req, res); return; }
@@ -152,6 +152,18 @@ module.exports = function features(ctx) {
       pushRemote(true);
       return;
     }
+    if (m[3] === 'query' && req.method === 'POST') {
+      readBody(req, 1000).then(async (c) => {
+        const type = c && ['search', 'library'].includes(c.type) ? c.type : '';
+        if (!type) { res.writeHead(400); res.end(); return; }
+        const q = String((c && c.q) || '').slice(0, 100);
+        let out = null;
+        try { out = await pageEval(`window.__ytmdRemoteQuery ? window.__ytmdRemoteQuery(${JSON.stringify(type)}, ${JSON.stringify(q)}) : null`); } catch (e) {}
+        res.writeHead(out ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(out || { error: true }));
+      });
+      return;
+    }
     if (m[3] === 'cmd' && req.method === 'POST') {
       let body = '';
       req.on('data', (c) => { body += c; if (body.length > 2000) req.destroy(); });
@@ -163,6 +175,10 @@ module.exports = function features(ctx) {
         else if (c.cmd === 'next') control('next');
         else if (c.cmd === 'prev') control('prev');
         else if (c.cmd === 'seek') control('seek', v);
+        else if (c.cmd === 'item') {
+          const k = String(c.k || ''), a = ['play', 'next', 'end'].includes(c.a) ? c.a : 'play';
+          if (/^[0-9a-z]{1,8}$/.test(k)) pageJS(`window.__ytmdRemote && window.__ytmdRemote('item', undefined, ${JSON.stringify(k)}, ${JSON.stringify(a)})`);
+        }
         else if (isFinite(v) || !('v' in c)) pageJS(`window.__ytmdRemote && window.__ytmdRemote(${JSON.stringify(c.cmd)}, ${isFinite(v) ? v : 'undefined'})`);
         res.writeHead(204); res.end();
         setTimeout(() => pushRemote(true), 350);

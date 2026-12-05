@@ -1125,7 +1125,94 @@
     (q.automixItems || []).forEach((it, k) => { if (out.length >= 20) return; const x = qItem(it); if (x) out.push({ i: 1000 + k, title: x.title, artist: x.artist, art: x.art, len: x.len, auto: true }); });
     return out;
   }
-  window.__ytmdRemote = (cmd, v) => {
+  // Kumanda: arama, kitaplık ve sıra işlemleri. Sonuçlar kısa anahtarlarla saklanır, telefon anahtarı geri yollar.
+  const RK = new Map(); let rkN = 0;
+  const rkPut = (o) => { const k = (++rkN).toString(36); RK.set(k, o); if (RK.size > 400) RK.delete(RK.keys().next().value); return k; };
+  const rkPub = (x) => ({ k: rkPut(x), kind: x.kind, title: x.title, sub: x.sub, art: x.art, len: x.len || '' });
+  const thumbOf = (o) => { const t = findAll(o || {}, 'thumbnails')[0]; return Array.isArray(t) && t.length ? t[t.length - 1].url : ''; };
+  const SONGS_ONLY = 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D';
+  function rListItem(x) {
+    const col = (i) => rtxt(x.flexColumns && x.flexColumns[i] && x.flexColumns[i].musicResponsiveListItemFlexColumnRenderer && x.flexColumns[i].musicResponsiveListItemFlexColumnRenderer.text);
+    const fixed = rtxt(x.fixedColumns && x.fixedColumns[0] && x.fixedColumns[0].musicResponsiveListItemFixedColumnRenderer && x.fixedColumns[0].musicResponsiveListItemFixedColumnRenderer.text);
+    const videoId = (x.playlistItemData && x.playlistItemData.videoId) || '';
+    const browseId = (x.navigationEndpoint && x.navigationEndpoint.browseEndpoint && x.navigationEndpoint.browseEndpoint.browseId) || '';
+    let kind = 'song';
+    if (!videoId) kind = browseId.startsWith('MPREb') ? 'album' : /^(VL|PL|RD|OLAK)/.test(browseId) ? 'playlist' : browseId.startsWith('UC') ? 'artist' : 'other';
+    const sub = col(1), parts = sub.split(' • ');
+    const subTxt = /^(şarkı|song|video)$/i.test(parts[0]) ? parts.slice(1).join(' • ') : sub;
+    const play = videoId ? { watchEndpoint: { videoId } } : (findAll(x.overlay || {}, 'playNavigationEndpoint')[0] || null);
+    const len = /^\d+:\d{2}(:\d{2})?$/.test(fixed) ? fixed : (parts.find((p) => /^\d+:\d{2}(:\d{2})?$/.test(p)) || '');
+    return { kind, title: col(0), sub: subTxt, art: thumbOf(x.thumbnail), videoId, play, len };
+  }
+  async function remoteSearch(q) {
+    const [all, songs] = await Promise.all([
+      ytFetch('/search', { query: q }).catch(() => null),
+      ytFetch('/search', { query: q, params: SONGS_ONLY }).catch(() => null)
+    ]);
+    const seen = new Set();
+    const songList = findAll(songs, 'musicResponsiveListItemRenderer').map(rListItem)
+      .filter((x) => x.kind === 'song' && x.play && x.title && !seen.has(x.videoId) && seen.add(x.videoId)).slice(0, 20);
+    const coll = findAll(all, 'musicResponsiveListItemRenderer').map(rListItem)
+      .filter((x) => (x.kind === 'album' || x.kind === 'playlist') && x.play && x.title).slice(0, 10);
+    return { songs: songList.map(rkPub), collections: coll.map(rkPub) };
+  }
+  async function remoteLibrary() {
+    const r = await ytFetch('/browse', { browseId: 'FEmusic_liked_playlists' });
+    const out = findAll(r, 'musicTwoRowItemRenderer').map((x) => {
+      const bid = (x.navigationEndpoint && x.navigationEndpoint.browseEndpoint && x.navigationEndpoint.browseEndpoint.browseId) || '';
+      const play = findAll(x.thumbnailOverlay || {}, 'playNavigationEndpoint')[0] || (bid.startsWith('VL') ? { watchPlaylistEndpoint: { playlistId: bid.slice(2) } } : null);
+      return play ? { kind: 'playlist', title: rtxt(x.title), sub: rtxt(x.subtitle), art: thumbOf(x.thumbnailRenderer), play } : null;
+    }).filter((x) => x && x.title);
+    if (!out.some((x) => JSON.stringify(x.play).includes('"LM"'))) out.unshift({ kind: 'playlist', title: 'Beğendiğim müzikler', sub: 'Otomatik çalma listesi', art: '', play: { watchPlaylistEndpoint: { playlistId: 'LM' } } });
+    return { playlists: out.slice(0, 40).map(rkPub) };
+  }
+  window.__ytmdRemoteQuery = async (type, q) => {
+    try {
+      if (type === 'search') { q = String(q || '').trim().slice(0, 100); return q ? await remoteSearch(q) : { songs: [], collections: [] }; }
+      if (type === 'library') return await remoteLibrary();
+    } catch (e) { return { error: true }; }
+    return null;
+  };
+  const queueEl = () => document.querySelector('ytmusic-player-queue');
+  const queueDispatch = (action) => {
+    const qe = queueEl(); if (!qe) return false;
+    if (typeof qe.dispatch === 'function') { qe.dispatch(action); return true; }
+    const st = qe.queue && qe.queue.store && qe.queue.store.store;
+    if (st && typeof st.dispatch === 'function') { st.dispatch(action); return true; }
+    return false;
+  };
+  async function queueAdd(videoId, atEnd) {
+    const st = queueState();
+    if (!st || !(st.items || []).length) return false;
+    const r = await ytFetch('/music/get_queue', { queueContextParams: st.queueContextParams, queueInsertPosition: atEnd ? 'INSERT_AT_END' : 'INSERT_AFTER_CURRENT_VIDEO', videoIds: [videoId] });
+    const items = ((r && r.queueDatas) || []).map((d) => d.content).filter(Boolean);
+    if (!items.length) return false;
+    const now = queueState() || st;
+    return queueDispatch({ type: 'ADD_ITEMS', payload: { nextQueueItemId: now.nextQueueItemId, index: atEnd ? (now.items || []).length : (now.selectedItemIndex || 0) + 1, items, shuffleEnabled: false, shouldAssignIds: true } });
+  }
+  async function remoteItem(k, action) {
+    const x = RK.get(String(k)); if (!x || !x.play) return;
+    if (action !== 'play' && x.videoId) {
+      try { if (await queueAdd(x.videoId, action === 'end')) { toast((action === 'end' ? 'Sıranın sonuna eklendi: ' : 'Sıradaki: ') + x.title.slice(0, 40)); setTimeout(() => renderQueue(true), 300); return; } } catch (e) {}
+    }
+    navTo(x.play);
+  }
+  function queueRemove(index) {
+    const st = queueState(); if (!st || index <= (st.selectedItemIndex || 0) || index >= (st.items || []).length) return;
+    queueDispatch({ type: 'REMOVE_ITEM', payload: index });
+    setTimeout(() => renderQueue(true), 200);
+  }
+  function queueClearUpcoming() {
+    const st = queueState(); if (!st) return;
+    const sel = st.selectedItemIndex || 0;
+    for (let i = (st.items || []).length - 1; i > sel; i--) queueDispatch({ type: 'REMOVE_ITEM', payload: i });
+    setTimeout(() => renderQueue(true), 200);
+    toast('Sıradakiler temizlendi');
+  }
+  window.__ytmdRemote = (cmd, v, k, a) => {
+    if (cmd === 'item') { remoteItem(k, a); return; }
+    if (cmd === 'qremove') return queueRemove(v);
+    if (cmd === 'qclear') return queueClearUpcoming();
     if (cmd === 'state') {
       const b = visBar(), s = b && b.querySelector('#volume-slider'); let muted = false; try { muted = player().isMuted(); } catch (e) {}
       const r = likeR();

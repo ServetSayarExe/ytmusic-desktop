@@ -3,6 +3,9 @@ import WebKit
 
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var webView: WKWebView!
+    private var remoteWeb: WKWebView?
+    private var remoteURL: URL?
+    private let remoteDelegate = RemotePageDelegate()
     private let home = URL(string: "https://music.youtube.com/")!
     private let model: PlayerModel
 
@@ -67,7 +70,46 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
         model.send = { [weak self] cmd, arg in self?.runCommand(cmd, arg) }
         model.onClose = { [weak self] in self?.runCommand("closeWebPlayer", nil) }
+        model.onRemotePage = { [weak self] url in self?.showRemotePage(url) }
         webView.load(URLRequest(url: home))
+    }
+
+    /// Bilgisayar modunda kumanda sayfasını YouTube sayfasının üstünde göster (YouTube arkada açık kalır)
+    private func showRemotePage(_ url: URL?) {
+        guard let url else {
+            remoteDelegate.target = nil
+            remoteWeb?.isHidden = true
+            remoteWeb?.stopLoading()
+            remoteWeb?.loadHTMLString("<html style='background:#0b0b10'></html>", baseURL: nil)
+            remoteURL = nil
+            return
+        }
+        if remoteWeb == nil {
+            let cfg = WKWebViewConfiguration()
+            cfg.websiteDataStore = .nonPersistent()
+            let rw = WKWebView(frame: .zero, configuration: cfg)
+            rw.navigationDelegate = remoteDelegate
+            rw.isOpaque = false
+            rw.backgroundColor = UIColor(red: 0.043, green: 0.043, blue: 0.063, alpha: 1)
+            rw.scrollView.backgroundColor = rw.backgroundColor
+            rw.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(rw)
+            let guide = view.safeAreaLayoutGuide
+            NSLayoutConstraint.activate([
+                rw.topAnchor.constraint(equalTo: guide.topAnchor),
+                rw.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+                rw.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                rw.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+            ])
+            remoteWeb = rw
+        }
+        remoteDelegate.host = url.host
+        remoteDelegate.target = url
+        remoteWeb?.isHidden = false
+        if remoteURL != url {
+            remoteURL = url
+            remoteWeb?.load(URLRequest(url: url))
+        }
     }
 
     private func runCommand(_ cmd: String, _ arg: Double?) {
@@ -144,5 +186,31 @@ private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
     init(_ target: WKScriptMessageHandler) { self.target = target }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+/// Kumanda sayfası sadece bilgisayarın adresinde gezinsin; bağlantı kurulamazsa birkaç saniyede bir tekrar dener
+private final class RemotePageDelegate: NSObject, WKNavigationDelegate {
+    var host: String?
+    var target: URL?
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "about" || url.host == host { decisionHandler(.allow) } else { decisionHandler(.cancel) }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        retry(webView)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+
+    private func retry(_ webView: WKWebView) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak webView, weak self] in
+            guard let webView, let target = self?.target, !webView.isHidden else { return }
+            webView.load(URLRequest(url: target))
+        }
     }
 }

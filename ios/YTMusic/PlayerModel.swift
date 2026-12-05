@@ -64,6 +64,9 @@ final class PlayerModel: ObservableObject {
     var send: ((String, Double?) -> Void)?
     /// Tam ekran oynatıcı kapanınca (YouTube'un kendi oynatıcısını da kapatmak için)
     var onClose: (() -> Void)?
+    /// Bilgisayar modunda telefondaki YouTube sayfası yerine bilgisayarın kumanda sayfası gösterilir
+    var onRemotePage: ((URL?) -> Void)? { didSet { syncRemotePage() } }
+    private func syncRemotePage() { onRemotePage?(output == .computer ? remote.pageURL : nil) }
 
     private var artURL = ""
     private var artTask: URLSessionDataTask?
@@ -184,11 +187,13 @@ final class PlayerModel: ObservableObject {
             clearTrack()
             remote.start()
             syncVolumeButtons()
+            syncRemotePage()
         } else {
             remote.stop()
             output = .phone
             clearTrack()
             syncVolumeButtons()
+            syncRemotePage()
         }
     }
 
@@ -233,6 +238,7 @@ final class PlayerModel: ObservableObject {
                 if wasComputer {
                     self.clearTrack()
                     self.remote.start()
+                    self.syncRemotePage()
                 } else {
                     self.setOutput(.computer)
                 }
@@ -251,6 +257,7 @@ final class PlayerModel: ObservableObject {
         pcName = "Bilgisayar"
         UserDefaults.standard.set("", forKey: "pcId")
         UserDefaults.standard.set("Bilgisayar", forKey: "pcName")
+        defer { if wasComputer { syncRemotePage() } }
         if wasComputer { remote.start() }
         return true
     }
